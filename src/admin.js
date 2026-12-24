@@ -2,6 +2,7 @@ import "./admin.css";
 import { supabase, isConfigured } from "./supabase.js";
 
 const root = document.querySelector("#admin-app");
+const PUBLIC_URL = "https://omah-cukur.vercel.app";
 
 const state = {
   session: null,
@@ -75,13 +76,40 @@ function escapeHtml(value) {
   }[c]));
 }
 
-function waLink(phone) {
+function waLink(phone, text = "") {
   const digits = String(phone ?? "").replace(/\D/g, "");
   if (!digits) return "#";
   let normalized = digits;
   if (normalized.startsWith("0")) normalized = "62" + normalized.slice(1);
   else if (normalized.startsWith("8")) normalized = "62" + normalized;
-  return `https://wa.me/${normalized}`;
+  return `https://wa.me/${normalized}${text ? "?text=" + encodeURIComponent(text) : ""}`;
+}
+
+function waTemplate(b) {
+  const name = (b.customer?.name || "Pelanggan").trim();
+  const code = b.booking_code || "";
+  const service = b.service?.name || "-";
+  const barber = b.barber?.name || "-";
+  const when = formatWhen(b.start_at);
+  const detail = `Kode: ${code}\nLayanan: ${service}\nKapster: ${barber}\nWaktu: ${when} WIB`;
+
+  if (b.status === "approved") {
+    return `Halo ${name} 👋\n\nBooking kamu di Omah Cukur SUDAH DISETUJUI ✅\n\n${detail}\n\nSampai jumpa di Omah Cukur! Kalau perlu ubah jadwal, balas pesan ini ya 🙏`;
+  }
+  if (b.status === "rejected") {
+    return `Halo ${name}, maaf ya 🙏\n\nPermintaan booking kamu belum bisa kami terima.\n\n${detail}\n\nKamu bisa booking ulang pilih jam/kapster lain di:\n${PUBLIC_URL}\n\nTerima kasih sudah menghubungi Omah Cukur 🙏`;
+  }
+  if (b.status === "cancelled" || b.status === "expired") {
+    return `Halo ${name}, booking kamu di Omah Cukur dibatalkan / kedaluwarsa 🙏\n\n${detail}\n\nKalau masih mau cuti, silakan booking ulang di:\n${PUBLIC_URL}\n\nTerima kasih ya 🙏`;
+  }
+  return `Halo ${name}, kami dari Omah Cukur 🙏\n\nPermintaan booking kamu sedang kami cek ya:\n\n${detail}\n\nKami kabari lagi setelah dikonfirmasi. Terima kasih!`;
+}
+
+function waButtonLabel(status) {
+  if (status === "approved") return "Kirim WA: Booking Diterima ✅ ↗";
+  if (status === "rejected") return "Kirim WA: Booking Ditolak ❌ ↗";
+  if (status === "cancelled" || status === "expired") return "Kirim WA: Booking Dibatalkan ↗";
+  return "Kirim WA: Menunggu Konfirmasi ↗";
 }
 
 function formatWhen(iso) {
@@ -231,7 +259,7 @@ function render() {
                   <button class="btn btn-accept" data-code="${escapeHtml(b.booking_code)}" data-status="approved" type="button" ${isBusy ? "disabled" : ""}>${isBusy ? "MEMPROSES..." : "✅ TERIMA"}</button>
                   <button class="btn btn-reject" data-code="${escapeHtml(b.booking_code)}" data-status="rejected" type="button" ${isBusy ? "disabled" : ""}>❌ TOLAK</button>
                 </div>` : ""}
-              <a class="wa-btn" href="${waLink(customer.phone)}" target="_blank" rel="noreferrer">Chat WhatsApp pelanggan &#8599;</a>
+              <a class="wa-btn" href="${waLink(customer.phone, waTemplate(b))}" target="_blank" rel="noreferrer" title="Pesan otomatis siap dikirim, tinggal tekan Kirim di WhatsApp">${waButtonLabel(b.status)}</a>
             </article>`;
         }).join("")}
       </div>
