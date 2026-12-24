@@ -1,0 +1,117 @@
+-- Omah Cukur - Admin setup (jalankan di Supabase SQL Editor)
+-- Jalankan SETELAH supabase-setup.sql.
+-- Tujuan: 2 akun admin (Kapi & Abil) bisa melihat & mengonfirmasi semua booking
+-- lewat halaman /admin.html tanpa menyentuh Table Editor.
+
+-- =========================
+-- 1. DAFTAR AKUN ADMIN
+-- =========================
+-- Email di sini harus SAMA PERSIS dengan email akun yang dibuat di
+-- Supabase Dashboard > Authentication > Users > Add user (centang "Auto Confirm User").
+-- Ganti email di bawah kalau kamu pakai email lain.
+create table if not exists public.admin_users (
+  email text primary key,
+  display_name text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.admin_users enable row level security;
+
+insert into public.admin_users (email, display_name)
+values
+  ('kapi@omahcukur.id', 'Kapi'),
+  ('abil@omahcukur.id', 'Abil')
+on conflict (email) do update set display_name = excluded.display_name;
+
+-- =========================
+-- 2. KOLOM PENCATAT SIAPA YANG KONFIRMASI
+-- =========================
+alter table public.bookings
+  add column if not exists updated_at timestamptz,
+  add column if not exists updated_by text;
+
+-- =========================
+-- 3. IZIN BACA UNTUK ADMIN (RLS membatasi hanya email di admin_users)
+-- =========================
+grant usage on schema public to authenticated;
+grant select on table public.bookings to authenticated;
+grant select on table public.customers to authenticated;
+grant select on table public.admin_users to authenticated;
+
+drop policy if exists "Admin can read own admin record" on public.admin_users;
+create policy "Admin can read own admin record"
+on public.admin_users for select
+to authenticated
+using (lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')));
+
+drop policy if exists "Admin can read bookings" on public.bookings;
+create policy "Admin can read bookings"
+on public.bookings for select
+to authenticated
+using (
+  exists (
+    select 1 from public.admin_users a
+    where lower(a.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  )
+);
+
+drop policy if exists "Admin can read customers" on public.customers;
+create policy "Admin can read customers"
+on public.customers for select
+to authenticated
+using (
+  exists (
+    select 1 from public.admin_users a
+    where lower(a.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  )
+);
+
+-- =========================
+-- 4. RPC: ubah status booking (hanya admin)
+-- =========================
+-- Publik (anon) TIDAK diberi izin eksekusi ini.
+create or replace function public.set_booking_status(
+  p_booking_code text,
+  p_status text
+)
+returns table (
+  booking_code text,
+  status text,
+  updated_by text,
+  updated_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+  v_code text := upper(trim(coalesce(p_booking_code, '')));
+  v_status text := lower(trim(coalesce(p_status, '')));
+begin
+  if v_email = '' or not exists (
+    select 1 from public.admin_users where lower(email) = v_email
+  ) then
+    raise exception 'Akses ditolak: akun ini bukan admin.';
+  end if;
+
+  if v_status not in ('approved', 'rejected', 'cancelled') then
+    raise exception 'Status tidak valid.';
+  end if;
+
+  return query
+  update public.bookings b
+  set status = v_status,
+      updated_at = now(),
+      updated_by = v_email
+  where upper(b.booking_code) = v_code
+  returning b.booking_code, b.status, b.updated_by, b.updated_at;
+end;
+$$;
+
+revoke execute on function public.set_booking_status(text, text) from public, anon;
+grant execute on function public.set_booking_status(text, text) to authenticated;
+
+-- Selesai.
+-- Selanjutnya: buat 2 user di Authentication > Users dengan email di atas,
+-- centang "Auto Confirm User", lalu buka /admin.html.

@@ -1,0 +1,63 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap');
+
+:root{font-family:'DM Sans',sans-serif;color:#f5f5f2;background:#101010}
+*{box-sizing:border-box}
+body{margin:0}
+a{color:inherit;text-decoration:none}
+.admin-wrap{max-width:720px;margin:0 auto;padding:0 16px 60px}
+.admin-top{height:70px;display:flex;align-items:center;gap:12px;font:600 15px Oswald;letter-spacing:1px;border-bottom:1px solid #303030}
+.brand-mark{height:36px;width:36px;border:1px solid #777;border-radius:50%;display:grid;place-items:center;font:600 14px Oswald}
+.admin-top>span:nth-child(2){flex:1}
+.eyebrow{font-size:10px;letter-spacing:2px;color:#999;font-weight:700;margin:0}
+h1{font:600 40px/.95 Oswald;margin:12px 0 6px;letter-spacing:-.5px}
+.sub{color:#999;font-size:13px;line-height:1.6;margin:0 0 24px}
+.admin-card{background:#1a1a1a;border:1px solid #333;padding:26px 22px;margin-top:26px}
+.login-card{max-width:440px;margin:42px auto}
+label{display:block;font-size:10px;font-weight:700;letter-spacing:.5px;color:#ccc;margin-bottom:18px}
+input{display:block;width:100%;margin-top:8px;border:1px solid #444;background:#111;color:#f5f5f2;padding:14px 12px;border-radius:0;font:13px 'DM Sans';outline:none}
+input:focus{border-color:#f0f0eb}
+.btn{display:inline-flex;align-items:center;justify-content:center;border:0;padding:16px 18px;font:700 12px 'DM Sans';letter-spacing:1px;cursor:pointer;transition:.15s;width:100%}
+.btn:disabled{opacity:.6;cursor:wait}
+.btn-primary{background:#f0f0eb;color:#111}
+.btn-accept{background:#1f9d55;color:#fff}
+.btn-reject{background:#b83232;color:#fff}
+.btn:hover:not(:disabled){filter:brightness(1.1)}
+.btn-ghost{background:transparent;border:1px solid #555;color:#ddd;padding:9px 12px;font:700 10px 'DM Sans';letter-spacing:1px;cursor:pointer;white-space:nowrap}
+.feedback{font-size:12px;color:#aaa;min-height:18px;margin:4px 0 16px}
+.feedback.error{color:#ff9a9a}
+.back-link{display:inline-block;margin-top:10px;font-size:11px;color:#999;letter-spacing:.5px}
+.admin-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:28px}.head-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.tabs{display:flex;gap:8px;margin:18px 0 22px;flex-wrap:wrap}
+.tab{background:transparent;border:1px solid #3a3a3a;color:#bdbdbd;padding:10px 14px;font:700 10px 'DM Sans';letter-spacing:.5px;cursor:pointer}
+.tab.active{background:#f0f0eb;color:#111;border-color:#f0f0eb}
+.banner{padding:12px 14px;font-size:12px;font-weight:600;margin:0 0 16px}
+.banner.ok{background:#123a24;color:#b7f0c9;border-left:3px solid #1f9d55}
+.banner.err{background:#3b1616;color:#ffb3b3;border-left:3px solid #b83232}
+.empty{color:#999;font-size:13px}
+.empty-card{text-align:center}
+.empty-card p{margin:0 0 6px;color:#ddd}
+.empty-card small{color:#777}
+.booking-list{display:grid;gap:14px}
+.booking-card{background:#191919;border:1px solid #333;padding:20px 18px}
+.booking-card.status-pending{border-left:4px solid #e0b341}
+.booking-card.status-approved{border-left:4px solid #1f9d55}
+.booking-card.status-rejected,.booking-card.status-cancelled{border-left:4px solid #b83232}
+.card-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.code{font:600 13px Oswald;letter-spacing:1.5px;color:#d0d0d0}
+.badge{font-size:9px;font-weight:700;letter-spacing:1px;padding:5px 8px;background:#333;color:#ddd}
+.badge-pending{background:#4a3a12;color:#f6d67a}
+.badge-approved{background:#123a24;color:#9be8b8}
+.badge-rejected,.badge-cancelled{background:#3b1616;color:#ffb3b3}
+.booking-card h2{font:600 26px Oswald;margin:12px 0 4px}
+.when{color:#e0e0e0;font-size:12px;font-weight:600;margin:0 0 14px}
+.details{margin:0 0 16px;border-top:1px solid #303030;padding-top:12px;display:grid;gap:8px}
+.details>div{display:grid;grid-template-columns:80px 1fr;gap:8px;font-size:12px}
+.details dt{color:#888}
+.details dd{margin:0;color:#eee;word-break:break-word}
+.details a{color:#9be8b8;text-decoration:underline}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.wa-btn{display:block;text-align:center;border:1px solid #444;padding:11px;font-size:10px;font-weight:700;letter-spacing:1px;color:#ccc}
+.wa-btn:hover{border-color:#9be8b8;color:#9be8b8}
+.footnote{text-align:center;color:#666;font-size:10px;margin-top:28px}
+.footnote a{color:#aaa;text-decoration:underline}
+@media(max-width:420px){.actions{grid-template-columns:1fr}h1{font-size:32px}}
