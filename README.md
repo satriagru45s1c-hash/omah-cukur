@@ -62,7 +62,28 @@ Setup sekali:
 3. Buka `/admin.html`, login sekali (session tersimpan), lalu tap **✅ TERIMA** / **❌ TOLAK**.
 4. Untuk merapikan riwayat: tiap kartu ada tombol **🗑 Hapus**, dan ada tombol **🗑 Bersihkan riwayat >30 hari** (hanya booking yang bukan `pending`). Fungsi ini tersedia setelah menjalankan ulang `supabase-admin-setup.sql` (aman dijalankan ulang).
 
-Kedua akun bisa mengonfirmasi & menghapus **semua** booking (termasuk booking kapster satunya). Booking yang `pending` memblok slot sampai diterima/ditolak/dihapus.
+Kedua akun bisa mengonfirmasi & menghapus **semua** booking (termasuk booking kapster satunya). Booking yang `pending` memblok slot sampai diterima/ditolak/dihapus. Daftar booking diurutkan dari **yang terbaru dibuat**.
+
+### Notifikasi HP otomatis (Web Push, gratis, walau tab ditutup)
+Setup sekali:
+1. Jalankan ulang `supabase-admin-setup.sql` (membuat tabel `push_subscriptions`).
+2. Di **Vercel → Settings → Environment Variables**, tambahkan:
+   - `VITE_VAPID_PUBLIC_KEY` (public key, aman di frontend)
+   - `VAPID_PUBLIC_KEY` = sama dengan di atas
+   - `VAPID_PRIVATE_KEY` (rahasia, **hanya server**)
+   - `VAPID_SUBJECT` = `mailto:omahcukur@omahcukur.id`
+   - `SUPABASE_SERVICE_ROLE_KEY` (**hanya server**, jangan pernah di `src/`)
+   - `PUSH_WEBHOOK_SECRET` = password bebas untuk mengamankan webhook
+3. Di **Supabase → Database → Webhooks → Create webhook**:
+   - Table: `public.bookings`, Events: **Insert**
+   - Type: HTTP Request, Method: **POST**
+   - URL: `https://omah-cukur.vercel.app/api/notify`
+   - Header: `x-webhook-secret` = nilai `PUSH_WEBHOOK_SECRET`
+4. Di HP Kapi & Abil: buka `/admin.html`, tekan **“Aktifkan notif HP”** lalu izinkan.
+   - **Android:** lewat Chrome
+   - **iPhone:** Safari → Share → Add to Home Screen → buka dari ikon HP → Aktifkan notif HP
+
+`api/notify.js` berjalan di server Vercel dan memakai `service_role` hanya untuk mengirim push; frontend tetap memakai anon/publishable key saja.
 
 ## 6) Sebelum dipakai orang umum (penting)
 - Data layanan & kapster sudah diisi sesuai data asli (Kapi & Abil); pengelolaan cukup lewat **Table Editor > services / barbers**.

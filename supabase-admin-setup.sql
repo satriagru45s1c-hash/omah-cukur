@@ -199,6 +199,32 @@ $$;
 revoke execute on function public.delete_old_bookings(int) from public, anon;
 grant execute on function public.delete_old_bookings(int) to authenticated;
 
+-- =========================
+-- 7. TABEL SUBSCRIPSI NOTIF HP (Web Push gratis)
+-- =========================
+-- Berisi endpoint HP Kapi & Abil yang sudah mengaktifkan notifikasi.
+-- Publik TIDAK bisa membaca tabel ini. Fungsi server /api/notify memakai
+-- service_role (hanya di Vercel, bukan di frontend) untuk mengirim push.
+create table if not exists public.push_subscriptions (
+  id uuid primary key default gen_random_uuid(),
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  email text not null,
+  created_at timestamptz not null default now()
+);
+
+alter table public.push_subscriptions enable row level security;
+
+grant select, insert, delete on table public.push_subscriptions to authenticated;
+
+drop policy if exists "Admin can manage own push subscription" on public.push_subscriptions;
+create policy "Admin can manage own push subscription"
+on public.push_subscriptions for all
+to authenticated
+using (lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')))
+with check (lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')));
+
 -- Selesai.
 -- Selanjutnya: buat 2 user di Authentication > Users dengan email di atas,
 -- centang "Auto Confirm User", lalu buka /admin.html.

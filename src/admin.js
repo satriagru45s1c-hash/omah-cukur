@@ -3,6 +3,7 @@ import { supabase, isConfigured } from "./supabase.js";
 
 const root = document.querySelector("#admin-app");
 const PUBLIC_URL = "https://omah-cukur.vercel.app";
+const VAPID_PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY || "";
 
 const state = {
   session: null,
@@ -14,8 +15,101 @@ const state = {
   message: "",
   lastPendingCount: null,
   hasLoadedOnce: false,
-  audioCtx: null
+  audioCtx: null,
+  swRegistration: null,
+  pushReady: false
 };
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = window.atob(base64);
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+async function registerServiceWorker() {
+  if (!("serviceWorker" in navigator) || !window.isSecureContext) return null;
+  if (state.swRegistration) return state.swRegistration;
+  try {
+    state.swRegistration = await navigator.serviceWorker.register("/sw.js");
+    return state.swRegistration;
+  } catch (err) {
+    console.error("Service worker gagal:", err);
+    return null;
+  }
+}
+
+async function refreshPushState() {
+  const reg = await registerServiceWorker();
+  if (!reg || !("PushManager" in window)) {
+    state.pushReady = false;
+    return;
+  }
+  try {
+    const sub = await reg.pushManager.getSubscription();
+    state.pushReady = Boolean(sub) && "Notification" in window && Notification.permission === "granted";
+  } catch (_) {
+    state.pushReady = false;
+  }
+}
+
+async function subscribePush() {
+  if (!("Notification" in window)) {
+    state.message = "Browser ini belum mendukung notifikasi. Di iPhone: Safari → Share → Add to Home Screen, lalu buka dari ikon HP. Di Android: buka lewat Chrome.";
+    render();
+    return;
+  }
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") {
+    state.message = "Izin notifikasi ditolak browser. Aktifkan lagi lewat ikon gembok/site settings ya.";
+    render();
+    return;
+  }
+  if (!VAPID_PUBLIC_KEY) {
+    state.message = "Kunci notif HP belum terisi di Vercel (VITE_VAPID_PUBLIC_KEY).";
+    render();
+    return;
+  }
+  const reg = await registerServiceWorker();
+  if (!reg) {
+    state.message = "Service worker gagal didaftarkan. Coba buka ulang halaman admin.";
+    render();
+    return;
+  }
+  try {
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+    }
+    const json = sub.toJSON();
+    const { error } = await supabase.from("push_subscriptions").upsert(
+      [{
+        endpoint: json.endpoint,
+        p256dh: json.keys.p256dh,
+        auth: json.keys.auth,
+        email: state.session.user?.email || ""
+      }],
+      { onConflict: "endpoint" }
+    );
+    if (error) throw error;
+    state.pushReady = true;
+    try {
+      await reg.showNotification("🔔 Notif Omah Cukur aktif", {
+        body: "Booking baru tetap muncul di HP walau tab admin ditutup.",
+        icon: "/icon-192.png",
+        badge: "/icon-192.png"
+      });
+    } catch (_) {}
+    state.message = "✅ Notifikasi HP AKTIF! Tab admin boleh ditutup, booking baru tetap muncul di HP.";
+  } catch (err) {
+    console.error(err);
+    state.message = "Gagal mengaktifkan notif: " + (err.message || "coba lagi");
+  }
+  render();
+}
 
 function beep() {
   try {
@@ -185,11 +279,14 @@ function render() {
   ];
 
   const notifSupported = "Notification" in window;
-  const notifLabel = !notifSupported
-    ? "ℹ️ Cara notif HP"
-    : Notification.permission === "granted"
-      ? "🔔 Notif aktif"
-      : "🔔 Aktifkan notif HP";
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const isStandalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  const notifLabel = state.pushReady
+    ? "🔔 Notif HP aktif"
+    : notifSupported
+      ? "🔔 Aktifkan notif HP"
+      : "ℹ️ Cara notif HP";
+  const showNotifHint = !notifSupported || (isIOS && !isStandalone);
 
   root.innerHTML = `
     <div class="admin-wrap">
@@ -210,8 +307,10 @@ function render() {
         </div>
       </div>
 
-      ${!notifSupported ? `
-        <p class="notif-hint">Notifikasi HP belum tersedia di browser ini. Buka <b>admin.html</b> lewat <b>Chrome</b> (Android) atau <b>Safari → Share → Add to Home Screen</b> (iPhone), lalu tekan <b>“Cara notif HP”</b> lagi.</p>
+      ${showNotifHint ? `
+        <p class="notif-hint">${isIOS
+          ? "Di iPhone: tekan <b>Share → Add to Home Screen</b>, lalu buka admin dari ikon di layar utama dan tekan <b>“Aktifkan notif HP”</b>."
+          : "Buka <b>admin.html</b> lewat aplikasi <b>Chrome</b> (bukan browser dalam IG/TikTok/WA), lalu tekan <b>“Aktifkan notif HP”</b>."}</p>
       ` : ""}
 
       <div class="tabs">
@@ -252,6 +351,7 @@ function render() {
                 <div><dt>Kapster</dt><dd>${escapeHtml(barber.name || "-")}</dd></div>
                 <div><dt>WhatsApp</dt><dd><a href="${waLink(customer.phone)}" target="_blank" rel="noreferrer">${escapeHtml(customer.phone || "-")} &#8599;</a></dd></div>
                 ${b.notes ? `<div><dt>Catatan</dt><dd>${escapeHtml(b.notes)}</dd></div>` : ""}
+                ${b.created_at ? `<div><dt>Dipesan</dt><dd>${escapeHtml(formatWhen(b.created_at))}</dd></div>` : ""}
                 ${b.updated_by ? `<div><dt>Diproses</dt><dd>${escapeHtml(b.updated_by)}${b.updated_at ? " / " + escapeHtml(formatWhen(b.updated_at)) : ""}</dd></div>` : ""}
               </dl>
               ${b.status === "pending" ? `
@@ -307,23 +407,7 @@ function bindDashboard() {
 
   const notifBtn = document.querySelector("#notif-btn");
   if (notifBtn) {
-    notifBtn.addEventListener("click", async () => {
-      if (!("Notification" in window)) {
-        state.message = "Buka admin.html di Chrome (Android) atau Safari → Add to Home Screen (iPhone), lalu aktifkan notifikasi dari sana.";
-        render();
-        return;
-      }
-      if (Notification.permission === "granted") {
-        state.message = "🔔 Notifikasi HP sudah aktif. Biarkan halaman admin tetap terbuka ya.";
-        render();
-        return;
-      }
-      const perm = await Notification.requestPermission();
-      state.message = perm === "granted"
-        ? "🔔 Notifikasi HP aktif! booking baru akan muncul di HP."
-        : "Notifikasi ditolak browser. Tetap ada bunyi & badge di tab admin.";
-      render();
-    });
+    notifBtn.addEventListener("click", subscribePush);
   }
 
   const cleanBtn = document.querySelector("#clean-btn");
@@ -413,12 +497,12 @@ async function loadBookings(showLoading = true) {
   const { data, error } = await supabase
     .from("bookings")
     .select(`
-      booking_code, status, start_at, end_at, notes, updated_by, updated_at,
+      booking_code, status, start_at, end_at, notes, created_at, updated_by, updated_at,
       customer:customers(name, phone),
       service:services(name, price),
       barber:barbers(name)
     `)
-    .order("start_at", { ascending: true });
+    .order("created_at", { ascending: false });
 
   state.loading = false;
   if (error) {
@@ -435,7 +519,7 @@ async function loadBookings(showLoading = true) {
 
   const prev = state.lastPendingCount;
   if (state.hasLoadedOnce && prev !== null && count > prev) {
-    const latest = [...pending].sort((a, b) => String(b.start_at).localeCompare(String(a.start_at)))[0];
+    const latest = [...pending].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")))[0];
     notifyNewBooking(count, latest);
   }
   state.lastPendingCount = count;
@@ -459,6 +543,7 @@ async function initSession() {
     .maybeSingle();
 
   state.adminName = admin?.display_name || email.split("@")[0] || "Admin";
+  await refreshPushState();
   render();
   await loadBookings();
 }
