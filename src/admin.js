@@ -156,6 +156,13 @@ function render() {
     { key: "all", label: `Semua (${state.bookings.length})` }
   ];
 
+  const notifSupported = "Notification" in window;
+  const notifLabel = !notifSupported
+    ? "ℹ️ Cara notif HP"
+    : Notification.permission === "granted"
+      ? "🔔 Notif aktif"
+      : "🔔 Aktifkan notif HP";
+
   root.innerHTML = `
     <div class="admin-wrap">
       <header class="admin-top">
@@ -170,15 +177,20 @@ function render() {
           <h1>Daftar Booking</h1>
         </div>
         <div class="head-actions">
-          ${"Notification" in window ? `<button class="btn-ghost" id="notif-btn" type="button">${Notification.permission === "granted" ? "🔔 Notif aktif" : "Aktifkan notif HP"}</button>` : ""}
+          <button class="btn-ghost" id="notif-btn" type="button">${notifLabel}</button>
           <button class="btn-ghost" id="refresh-btn" type="button">Muat ulang</button>
         </div>
       </div>
+
+      ${!notifSupported ? `
+        <p class="notif-hint">Notifikasi HP belum tersedia di browser ini. Buka <b>admin.html</b> lewat <b>Chrome</b> (Android) atau <b>Safari → Share → Add to Home Screen</b> (iPhone), lalu tekan <b>“Cara notif HP”</b> lagi.</p>
+      ` : ""}
 
       <div class="tabs">
         ${tabs.map((t) => `
           <button class="tab ${state.filter === t.key ? "active" : ""}" data-filter="${t.key}" type="button">${t.label}</button>
         `).join("")}
+        <button class="tab tab-danger" id="clean-btn" type="button">🗑 Bersihkan riwayat &gt;30 hari</button>
       </div>
 
       ${state.message ? `<p class="banner ${state.message.startsWith("✅") ? "ok" : "err"}">${escapeHtml(state.message)}</p>` : ""}
@@ -200,7 +212,10 @@ function render() {
             <article class="booking-card status-${escapeHtml(b.status)}">
               <div class="card-top">
                 <span class="code">${escapeHtml(b.booking_code)}</span>
-                <span class="badge badge-${escapeHtml(b.status)}">${statusLabel[b.status] || escapeHtml(b.status)}</span>
+                <div class="card-top-right">
+                  <span class="badge badge-${escapeHtml(b.status)}">${statusLabel[b.status] || escapeHtml(b.status)}</span>
+                  <button class="del-btn" data-delete="${escapeHtml(b.booking_code)}" type="button" ${isBusy ? "disabled" : ""}>🗑 Hapus</button>
+                </div>
               </div>
               <h2>${escapeHtml(customer.name || "Pelanggan")}</h2>
               <p class="when">${escapeHtml(formatWhen(b.start_at))} &ndash; ${escapeHtml(formatWhen(b.end_at))}</p>
@@ -265,6 +280,11 @@ function bindDashboard() {
   const notifBtn = document.querySelector("#notif-btn");
   if (notifBtn) {
     notifBtn.addEventListener("click", async () => {
+      if (!("Notification" in window)) {
+        state.message = "Buka admin.html di Chrome (Android) atau Safari → Add to Home Screen (iPhone), lalu aktifkan notifikasi dari sana.";
+        render();
+        return;
+      }
       if (Notification.permission === "granted") {
         state.message = "🔔 Notifikasi HP sudah aktif. Biarkan halaman admin tetap terbuka ya.";
         render();
@@ -275,6 +295,26 @@ function bindDashboard() {
         ? "🔔 Notifikasi HP aktif! booking baru akan muncul di HP."
         : "Notifikasi ditolak browser. Tetap ada bunyi & badge di tab admin.";
       render();
+    });
+  }
+
+  const cleanBtn = document.querySelector("#clean-btn");
+  if (cleanBtn) {
+    cleanBtn.addEventListener("click", async () => {
+      if (!window.confirm("Hapus semua booking yang sudah selesai/ditolak & lebih dari 30 hari lalu? Booking yang masih MENUNGGU tidak ikut terhapus.")) return;
+      cleanBtn.disabled = true;
+      try {
+        const { data, error } = await supabase.rpc("delete_old_bookings", { p_older_than_days: 30 });
+        if (error) throw error;
+        state.message = `✅ ${data || 0} booking lama dihapus.`;
+        await loadBookings(false);
+      } catch (err) {
+        console.error(err);
+        state.message = "Gagal membersihkan: " + (err.message || "coba lagi");
+        render();
+      } finally {
+        cleanBtn.disabled = false;
+      }
     });
   }
 
@@ -305,6 +345,30 @@ function bindDashboard() {
       } catch (err) {
         console.error(err);
         state.message = "Gagal: " + (err.message || "coba lagi");
+        render();
+      } finally {
+        state.busyCode = "";
+      }
+    });
+  });
+
+  document.querySelectorAll("[data-delete]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const code = btn.dataset.delete;
+      const card = btn.closest(".booking-card");
+      const name = card?.querySelector("h2")?.textContent || "pelanggan";
+      if (!window.confirm(`Hapus booking ${code} (${name})? Data ini tidak bisa dikembalikan.`)) return;
+      state.busyCode = code;
+      state.message = "";
+      render();
+      try {
+        const { error } = await supabase.rpc("delete_booking", { p_booking_code: code });
+        if (error) throw error;
+        state.message = `🗑 ${code} dihapus.`;
+        await loadBookings(false);
+      } catch (err) {
+        console.error(err);
+        state.message = "Gagal menghapus: " + (err.message || "coba lagi");
         render();
       } finally {
         state.busyCode = "";

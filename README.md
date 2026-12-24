@@ -60,17 +60,15 @@ Setup sekali:
    - `abil@omahcukur.id` + password
    - **Centang “Auto Confirm User”** supaya tidak perlu verifikasi email (email ini tidak perlu kotak masuk sungguhan).
 3. Buka `/admin.html`, login sekali (session tersimpan), lalu tap **✅ TERIMA** / **❌ TOLAK**.
+4. Untuk merapikan riwayat: tiap kartu ada tombol **🗑 Hapus**, dan ada tombol **🗑 Bersihkan riwayat >30 hari** (hanya booking yang bukan `pending`). Fungsi ini tersedia setelah menjalankan ulang `supabase-admin-setup.sql` (aman dijalankan ulang).
 
-Kedua akun bisa mengonfirmasi **semua** booking (termasuk booking kapster satunya). Booking yang `pending` memblok slot sampai diterima/ditolak.
+Kedua akun bisa mengonfirmasi & menghapus **semua** booking (termasuk booking kapster satunya). Booking yang `pending` memblok slot sampai diterima/ditolak/dihapus.
 
 ## 6) Sebelum dipakai orang umum (penting)
-- Ganti data contoh (layanan/harga/kapster) di Supabase dengan data asli.
-  - Cara hapus data contoh layanan: `update public.services set active = false where name in ('Haircut','Haircut + Wash','Kids Haircut');`
-  - Kapster bisa langsung diedit/ditambah di **Table Editor > barbers** (nama belum fix, sementara pakai placeholder dulu juga boleh).
+- Data layanan & kapster sudah diisi sesuai data asli (Kapi & Abil); pengelolaan cukup lewat **Table Editor > services / barbers**.
 - Ganti link Google Maps di web (`src/main.js`) dengan lokasi resmi Omah Cukur.
 - Media sosial sudah terpasang: IG `@omahcukur_` dan TikTok `@omahcukurbrbrshp_`.
-- Tambahkan admin flow untuk approve/reject booking (bisa lewat dashboard Supabase dulu).
-- Tambahkan proteksi anti-spam/rate limit untuk endpoint booking.
+- Pertimbangkan proteksi anti-spam/rate limit untuk endpoint booking kalau mulai ramai.
 - Jangan pernah memasukkan `service_role` key ke frontend.
 
 ## Catatan teknis

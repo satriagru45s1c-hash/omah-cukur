@@ -112,6 +112,93 @@ $$;
 revoke execute on function public.set_booking_status(text, text) from public, anon;
 grant execute on function public.set_booking_status(text, text) to authenticated;
 
+-- =========================
+-- 5. RPC: hapus booking (hanya admin)
+-- =========================
+-- Dipakai untuk membersihkan riwayat booking yang sudah selesai/ditolak.
+-- Menghapus booking juga membebaskan slot kapster pada jam tersebut.
+create or replace function public.delete_booking(
+  p_booking_code text
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+  v_code text := upper(trim(coalesce(p_booking_code, '')));
+  v_customer_id uuid;
+begin
+  if v_email = '' or not exists (
+    select 1 from public.admin_users where lower(email) = v_email
+  ) then
+    raise exception 'Akses ditolak: akun ini bukan admin.';
+  end if;
+
+  select customer_id into v_customer_id
+  from public.bookings
+  where upper(booking_code) = v_code;
+
+  if not found then
+    return false;
+  end if;
+
+  delete from public.bookings where upper(booking_code) = v_code;
+
+  -- Bersihkan data customer kalau tidak dipakai booking lain
+  delete from public.customers c
+  where c.id = v_customer_id
+    and not exists (select 1 from public.bookings b where b.customer_id = c.id);
+
+  return true;
+end;
+$$;
+
+revoke execute on function public.delete_booking(text) from public, anon;
+grant execute on function public.delete_booking(text) to authenticated;
+
+-- =========================
+-- 6. RPC: bersihkan riwayat lama sekaligus (hanya admin)
+-- =========================
+-- Hanya menghapus booking non-pending yang dibuat lebih dari N hari lalu.
+create or replace function public.delete_old_bookings(
+  p_older_than_days int default 30
+)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_email text := lower(trim(coalesce(auth.jwt() ->> 'email', '')));
+  v_days int := greatest(coalesce(p_older_than_days, 30), 1);
+  v_deleted int;
+begin
+  if v_email = '' or not exists (
+    select 1 from public.admin_users where lower(email) = v_email
+  ) then
+    raise exception 'Akses ditolak: akun ini bukan admin.';
+  end if;
+
+  with removed as (
+    delete from public.bookings
+    where status <> 'pending'
+      and created_at < now() - make_interval(days => v_days)
+    returning customer_id
+  )
+  select count(*) into v_deleted from removed;
+
+  delete from public.customers c
+  where not exists (select 1 from public.bookings b where b.customer_id = c.id);
+
+  return v_deleted;
+end;
+$$;
+
+revoke execute on function public.delete_old_bookings(int) from public, anon;
+grant execute on function public.delete_old_bookings(int) to authenticated;
+
 -- Selesai.
 -- Selanjutnya: buat 2 user di Authentication > Users dengan email di atas,
 -- centang "Auto Confirm User", lalu buka /admin.html.
